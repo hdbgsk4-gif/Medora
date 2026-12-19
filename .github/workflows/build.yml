@@ -19,7 +19,8 @@ jobs:
         working-directory: .
         run: unzip -q medora-project.zip
       - name: Fix intl version
-        run: sed -i 's/^  intl:.*/  intl: any/' pubspec.yaml
+        run: |
+          sed -i 's/^  intl:.*/  intl: any/' pubspec.yaml
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: subosito/flutter-action@v2
