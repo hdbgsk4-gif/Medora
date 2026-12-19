@@ -1,0 +1,55 @@
+name: Build Medora APKs
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { branch: mukalla, label: "ميدورا - المكلا" }
+          - { branch: shihr,   label: "ميدورا - الشحر" }
+          - { branch: ghail,   label: "ميدورا - غيل باوزير" }
+    defaults:
+      run:
+        working-directory: medora
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip
+        working-directory: .
+        run: unzip -q medora-project.zip
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Generate Android project
+        run: |
+          flutter create --platforms=android --org com.medora --project-name medora .
+          rm -rf test
+      - name: Patch Android
+        run: |
+          B="${{ matrix.branch }}"
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            [ -f "$f" ] || continue
+            sed -i "s/applicationId = \"[^\"]*\"/applicationId = \"com.medora.$B\"/; s/applicationId \"[^\"]*\"/applicationId \"com.medora.$B\"/" "$f"
+            sed -i "s/minSdk = flutter.minSdkVersion/minSdk = 23/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/" "$f"
+          done
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i "s/android:label=\"[^\"]*\"/android:label=\"${{ matrix.label }}\"/" "$M"
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$M"
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --dart-define=BRANCH=${{ matrix.branch }} \
+            --dart-define=FB_API_KEY=${{ secrets.FB_API_KEY }} \
+            --dart-define=FB_APP_ID=${{ secrets.FB_APP_ID }} \
+            --dart-define=FB_SENDER_ID=${{ secrets.FB_SENDER_ID }} \
+            --dart-define=FB_PROJECT_ID=${{ secrets.FB_PROJECT_ID }} \
+            --dart-define=FB_STORAGE_BUCKET=${{ secrets.FB_STORAGE_BUCKET }}
+          mv build/app/outputs/flutter-apk/app-release.apk medora-${{ matrix.branch }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medora-${{ matrix.branch }}
+          path: medora/medora-${{ matrix.branch }}.apk
